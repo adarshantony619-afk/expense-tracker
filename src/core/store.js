@@ -149,9 +149,10 @@ async function addExpense(expense) {
 }
 
 // Update an existing expense
-
 async function updateExpense(id, updatedData) {
     return enqueueWrite(async () => {
+        checkExpense(updatedData, true);
+
         const expenses = await readExpenses();
 
         const index = expenses.findIndex(
@@ -160,6 +161,13 @@ async function updateExpense(id, updatedData) {
 
         if (index === -1) {
             return null;
+        }
+
+        if (Object.hasOwn(updatedData, "title")) {
+            updatedData = {
+                ...updatedData,
+                title: updatedData.title.trim()
+            };
         }
 
         expenses[index] = {
