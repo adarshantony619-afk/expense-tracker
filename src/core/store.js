@@ -217,7 +217,6 @@ async function deleteExpense(id) {
 
 module.exports = {
     readExpenses,
-    writeExpenses,
     addExpense,
     updateExpense,
     deleteExpense,
