@@ -3,6 +3,23 @@ const fs = require("fs/promises");
 const path = require("path");
 const config = require("../config");
 const { eventBus, EVENTS } = require("./events");
+const { randomUUID } = require("node:crypto");
+
+// Write queue
+let writeQueue = Promise.resolve();
+
+function enqueueWrite(operation) {
+    const result = writeQueue.then(operation);
+
+    writeQueue = result.catch(() => {});
+
+    return result;
+}
+
+// Wait for pending writes
+function waitForWrites() {
+    return writeQueue;
+}
 
 // Read expenses from JSON file
 async function readExpenses() {
@@ -36,65 +53,86 @@ async function writeExpenses(expenses) {
 
 // Add a new expense
 async function addExpense(expense) {
-    const expenses = await readExpenses();
+    return enqueueWrite(async () => {
+        const expenses = await readExpenses();
 
-    expenses.push(expense);
+        const timestamp = new Date().toISOString();
 
-    await writeExpenses(expenses);
+        const newExpense = {
+            ...expense,
+            id: randomUUID(),
+            createdAt: timestamp,
+            updatedAt: timestamp
+        };
 
-    eventBus.emit(EVENTS.EXPENSE_CREATED, expense);
+        expenses.push(newExpense);
 
-    return expense;
+        await writeExpenses(expenses);
+
+        eventBus.emit(EVENTS.EXPENSE_CREATED, newExpense);
+
+        return newExpense;
+    });
 }
+
 
 // Update an existing expense
+
 async function updateExpense(id, updatedData) {
-    const expenses = await readExpenses();
+    return enqueueWrite(async () => {
+        const expenses = await readExpenses();
 
-    const index = expenses.findIndex(
-        expense => expense.id === id
-    );
+        const index = expenses.findIndex(
+            expense => expense.id === id
+        );
 
-    if (index === -1) {
-        return null;
-    }
+        if (index === -1) {
+            return null;
+        }
 
-    expenses[index] = {
-        ...expenses[index],
-        ...updatedData
-    };
+        expenses[index] = {
+            ...expenses[index],
+            ...updatedData,
+            id: expenses[index].id,
+            createdAt: expenses[index].createdAt,
+            updatedAt: new Date().toISOString()
+        };
 
-    await writeExpenses(expenses);
+        await writeExpenses(expenses);
 
-    eventBus.emit(
-        EVENTS.EXPENSE_UPDATED,
-        expenses[index]
-    );
+        eventBus.emit(
+            EVENTS.EXPENSE_UPDATED,
+            expenses[index]
+        );
 
-    return expenses[index];
+        return expenses[index];
+    });
 }
+
 
 // Delete an expense
 async function deleteExpense(id) {
-    const expenses = await readExpenses();
+    return enqueueWrite(async () => {
+        const expenses = await readExpenses();
 
-    const expense = expenses.find(
-        expense => expense.id === id
-    );
+        const expense = expenses.find(
+            expense => expense.id === id
+        );
 
-    if (!expense) {
-        return false;
-    }
+        if (!expense) {
+            return false;
+        }
 
-    const filteredExpenses = expenses.filter(
-        expense => expense.id !== id
-    );
+        const filteredExpenses = expenses.filter(
+            expense => expense.id !== id
+        );
 
-    await writeExpenses(filteredExpenses);
+        await writeExpenses(filteredExpenses);
 
-    eventBus.emit(EVENTS.EXPENSE_DELETED, expense);
+        eventBus.emit(EVENTS.EXPENSE_DELETED, expense);
 
-    return true;
+        return true;
+    });
 }
 
 module.exports = {
@@ -102,5 +140,6 @@ module.exports = {
     writeExpenses,
     addExpense,
     updateExpense,
-    deleteExpense
+    deleteExpense,
+    waitForWrites
 };
