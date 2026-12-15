@@ -56,7 +56,7 @@ function validateExpense(expense, partial = false) {
                 field: "amount",
                 message: "Amount must be a number greater than 0"
             });
-        } else if (!Number.isInteger(expense.amount * 100)) {
+        } else if (!/^\d+(\.\d{1,2})?$/.test(String(expense.amount))) {
             errors.push({
                 field: "amount",
                 message: "Amount must have at most 2 decimal places"

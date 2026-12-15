@@ -4,6 +4,19 @@ const path = require("path");
 const config = require("../config");
 const { eventBus, EVENTS } = require("./events");
 const { randomUUID } = require("node:crypto");
+const { validateExpense } = require("./validators");
+
+function checkExpense(expense, partial = false) {
+    const errors = validateExpense(expense, partial);
+
+    if (errors.length > 0) {
+        const error = new Error("Expense validation failed");
+        error.code = "VALIDATION_ERROR";
+        error.details = errors;
+
+        throw error;
+    }
+}
 
 // Write queue
 let writeQueue = Promise.resolve();
@@ -24,15 +37,71 @@ function waitForWrites() {
 // Read expenses from JSON file
 async function readExpenses() {
     try {
-        const data = await fs.readFile(config.dataFile, "utf-8");
-        return JSON.parse(data);
+        const data = await fs.readFile(
+            config.dataFile,
+            "utf-8"
+        );
+
+        const expenses = JSON.parse(data);
+
+        if (!Array.isArray(expenses)) {
+            throw new Error("Expense data must be an array");
+        }
+
+        return expenses;
+
     } catch (error) {
         if (error.code === "ENOENT") {
             return [];
         }
-        throw error;
+
+        throw new Error(
+            `Failed to read expenses file: ${error.message}`
+        );
     }
 }
+
+async function initializeStore() {
+    return enqueueWrite(async () => {
+        try {
+            await fs.access(config.dataFile);
+        } catch (error) {
+            if (error.code !== "ENOENT") {
+                throw error;
+            }
+
+            const seedExpenses = [
+                { title: "Breakfast", amount: 80, category: "food", date: "2026-10-05" },
+                { title: "Bus ticket", amount: 50, category: "travel", date: "2026-10-10" },
+                { title: "Electricity bill", amount: 850, category: "bills", date: "2026-10-15" },
+                { title: "Shoes", amount: 1200, category: "shopping", date: "2026-11-02" },
+                { title: "Lunch", amount: 150, category: "food", date: "2026-11-08" },
+                { title: "Medicine", amount: 350, category: "health", date: "2026-11-12" },
+                { title: "Internet bill", amount: 599, category: "bills", date: "2026-11-20" },
+                { title: "Train ticket", amount: 450, category: "travel", date: "2026-12-01" },
+                { title: "Groceries", amount: 750, category: "food", date: "2026-12-05" },
+                { title: "Stationery", amount: 200, category: "other", date: "2026-12-10" }
+            ];
+
+            const timestamp = new Date().toISOString();
+
+            const expenses = seedExpenses.map(expense => ({
+                ...expense,
+                id: randomUUID(),
+                createdAt: timestamp,
+                updatedAt: timestamp
+            }));
+
+            await writeExpenses(expenses);
+
+            console.log("Seed data created successfully");
+            return;
+        }
+
+        await readExpenses();
+    });
+}
+
 
 // Write expenses using atomic write
 async function writeExpenses(expenses) {
@@ -52,14 +121,18 @@ async function writeExpenses(expenses) {
 }
 
 // Add a new expense
+
 async function addExpense(expense) {
     return enqueueWrite(async () => {
+        checkExpense(expense);
+
         const expenses = await readExpenses();
 
         const timestamp = new Date().toISOString();
 
         const newExpense = {
             ...expense,
+            title: expense.title.trim(),
             id: randomUUID(),
             createdAt: timestamp,
             updatedAt: timestamp
@@ -74,7 +147,6 @@ async function addExpense(expense) {
         return newExpense;
     });
 }
-
 
 // Update an existing expense
 
@@ -141,5 +213,6 @@ module.exports = {
     addExpense,
     updateExpense,
     deleteExpense,
-    waitForWrites
+    waitForWrites,
+    initializeStore
 };
