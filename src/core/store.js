@@ -2,6 +2,7 @@
 const fs = require("fs/promises");
 const path = require("path");
 const config = require("../config");
+const { eventBus, EVENTS } = require("./events");
 
 // Read expenses from JSON file
 async function readExpenses() {
@@ -41,6 +42,8 @@ async function addExpense(expense) {
 
     await writeExpenses(expenses);
 
+    eventBus.emit(EVENTS.EXPENSE_CREATED, expense);
+
     return expense;
 }
 
@@ -63,6 +66,11 @@ async function updateExpense(id, updatedData) {
 
     await writeExpenses(expenses);
 
+    eventBus.emit(
+        EVENTS.EXPENSE_UPDATED,
+        expenses[index]
+    );
+
     return expenses[index];
 }
 
@@ -70,15 +78,21 @@ async function updateExpense(id, updatedData) {
 async function deleteExpense(id) {
     const expenses = await readExpenses();
 
+    const expense = expenses.find(
+        expense => expense.id === id
+    );
+
+    if (!expense) {
+        return false;
+    }
+
     const filteredExpenses = expenses.filter(
         expense => expense.id !== id
     );
 
-    if (filteredExpenses.length === expenses.length) {
-        return false;
-    }
-
     await writeExpenses(filteredExpenses);
+
+    eventBus.emit(EVENTS.EXPENSE_DELETED, expense);
 
     return true;
 }
