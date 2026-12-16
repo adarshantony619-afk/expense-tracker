@@ -1,0 +1,7 @@
+title,amount,category,date,note
+Lunch,250,food,2026-12-10,Office lunch
+Bus ticket,100,travel,2026-12-11,Daily travel
+Coffee,-50,food,2026-12-12,Invalid amount
+Shoes,1500,shopping,2026-12-13,New shoes
+Medicine,300,invalid,2026-12-14,Invalid category
+"Rice, Chicken",350,food,2026-12-15,"Bought ""Lunch"""
