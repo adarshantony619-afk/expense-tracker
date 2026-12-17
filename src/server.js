@@ -1,5 +1,6 @@
 const http = require("node:http");
 const config = require("./config");
+const app = require("./api/app");
 
 const {
     initializeStore,
@@ -52,16 +53,7 @@ async function shutdown(server, signal) {
 async function startServer() {
     try {
         await initializeStore();
-
-        const server = http.createServer((req, res) => {
-            res.writeHead(200, {
-                "Content-Type": "application/json"
-            });
-
-            res.end(JSON.stringify({
-                message: "Expense Tracker server is running"
-            }));
-        });
+        const server = http.createServer(app);
 
         server.listen(config.port, () => {
             console.log(`Server running on port ${config.port}`);
