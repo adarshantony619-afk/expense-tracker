@@ -1,42 +1,51 @@
 const ApiError = require("../../utils/ApiError");
 
-// Centralized error-handling middleware
 function errorHandler(err, req, res, next) {
     if (res.headersSent) {
         return next(err);
     }
 
+    let status = 500;
+    let message = "Internal server error";
+    let details = [];
+
+    // Handle custom API errors
     if (err instanceof ApiError) {
-        const response = {
-            error: err.message
-        };
-
-        if (err.details !== null) {
-            response.details = err.details;
-        }
-
-        return res.status(err.statusCode).json(response);
+        status = err.statusCode;
+        message = err.message;
+        details = Array.isArray(err.details) ? err.details : [];
     }
 
-    // Handle invalid JSON requests
-    if (err.type === "entity.parse.failed") {
-        return res.status(400).json({
-            error: "Invalid JSON body"
-        });
+    // Handle invalid JSON
+    else if (err.type === "entity.parse.failed") {
+        status = 400;
+        message = "Invalid JSON body";
+        details = [
+            {
+                field: "body",
+                message: "Request body must contain valid JSON"
+            }
+        ];
     }
 
     // Handle oversized request bodies
-    if (err.type === "entity.too.large") {
-        return res.status(413).json({
-            error: "Request body too large"
-        });
+    else if (err.type === "entity.too.large") {
+        status = 413;
+        message = "Request body too large";
     }
 
-    // Handle unexpected server errors
-    console.error(err);
+    // Log unexpected errors without exposing stack traces
+    else {
+        console.error(err);
+    }
 
-    return res.status(500).json({
-        error: "Internal server error"
+    // Return a consistent error response
+    return res.status(status).json({
+        error: {
+            status,
+            message,
+            details
+        }
     });
 }
 

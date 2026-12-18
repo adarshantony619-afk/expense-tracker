@@ -22,14 +22,10 @@ router.use(auth);
 // Export expenses as CSV
 router.get("/export.csv", asyncHandler(exportExpenses));
 
-// Import expenses from CSV
-router.post(
-    "/import",
-    express.text({ type: "text/csv", limit: "1mb" }),
-    asyncHandler(importExpenses)
-);
+// Import expenses directly using a request stream
+router.post("/import", asyncHandler(importExpenses));
 
-// Get all expenses
+// Get all expenses with filtering and pagination
 router.get("/", asyncHandler(getExpenses));
 
 // Get a single expense

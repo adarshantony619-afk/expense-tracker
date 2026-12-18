@@ -5,3 +5,12 @@ Coffee,-50,food,2026-12-12,Invalid amount
 Shoes,1500,shopping,2026-12-13,New shoes
 Medicine,300,invalid,2026-12-14,Invalid category
 "Rice, Chicken",350,food,2026-12-15,"Bought ""Lunch"""
+Breakfast,80,food,2026-10-05,Morning meal
+Train ticket,450,travel,2026-10-12,Weekend travel
+Electricity bill,850,bills,2026-10-18,Monthly bill
+Groceries,625.50,shopping,2026-11-04,Household items
+Doctor visit,500,health,2026-11-08,Consultation
+Mobile recharge,299,bills,2026-11-15,Monthly recharge
+Notebook,120,other,2026-12-01,Study materials
+Dinner,275.75,food,2026-12-05,Restaurant
+Auto fare,90,travel,2026-12-08,Local travel

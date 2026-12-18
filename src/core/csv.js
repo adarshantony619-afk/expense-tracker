@@ -1,5 +1,4 @@
 const { Readable } = require("node:stream");
-
 const readline = require("node:readline");
 const { validateExpense } = require("./validators");
 const { addExpense } = require("./store");
@@ -38,6 +37,7 @@ function exportCSV(expenses) {
 
     return Readable.from(generateRows());
 }
+
 // Parse a single CSV line
 function parseCSVLine(line) {
     const values = [];
@@ -71,73 +71,106 @@ function parseCSVLine(line) {
     return values;
 }
 
-async function importCSV(inputStream) {
+// Import expenses using a stream
+async function importCSV(inputStream, maxBytes = 1024 * 1024) {
+    let bytes = 0;
+    let tooLarge = false;
+    let invalidHeader = false;
+    let lineNumber = 0;
+
+    const errors = [];
+    const validExpenses = [];
+
+    // Measure incoming bytes
+    function countBytes(chunk) {
+        bytes += Buffer.byteLength(chunk);
+
+        if (bytes > maxBytes) {
+            tooLarge = true;
+        }
+    }
+
+    inputStream.on("data", countBytes);
+
     const rl = readline.createInterface({
         input: inputStream,
         crlfDelay: Infinity
     });
 
-    let lineNumber = 0;
-    let imported = 0;
-    const errors = [];
+    try {
+        for await (const line of rl) {
+            lineNumber++;
 
-    for await (const line of rl) {
-        lineNumber++;
-
-        // Validate the header row
-        if (lineNumber === 1) {
-            const header = line.replace(/^\uFEFF/, "").trim();
-
-            if (header !== "title,amount,category,date,note") {
-                throw new Error("Invalid CSV header");
+            // Skip processing if the upload exceeds the limit
+            if (tooLarge) {
+                continue;
             }
 
-            continue;
-        }
+            // Validate the header row
+            if (lineNumber === 1) {
+                const header = line.replace(/^\uFEFF/, "").trim();
 
-        // Skip empty lines
-        if (!line.trim()) {
-            continue;
-        }
-
-        let expense;
-
-        try {
-            const values = parseCSVLine(line);
-
-            if (values.length !== 5) {
-                throw new Error("Invalid number of columns");
-            }
-
-            expense = {
-                title: values[0].trim(),
-                amount: Number(values[1]),
-                category: values[2].trim(),
-                date: values[3].trim(),
-                note: values[4]
-            };
-
-            const validationErrors = validateExpense(expense);
-
-            if (validationErrors.length > 0) {
-                errors.push({
-                    line: lineNumber,
-                    errors: validationErrors
-                });
+                if (header !== "title,amount,category,date,note") {
+                    invalidHeader = true;
+                }
 
                 continue;
             }
-        } catch (error) {
-            errors.push({
-                line: lineNumber,
-                message: error.message
-            });
 
-            continue;
+            // Skip empty lines or invalid CSV files
+            if (invalidHeader || !line.trim()) {
+                continue;
+            }
+
+            try {
+                const values = parseCSVLine(line);
+
+                if (values.length !== 5) {
+                    throw new Error("Invalid number of columns");
+                }
+
+                const expense = {
+                    title: values[0].trim(),
+                    amount: Number(values[1]),
+                    category: values[2].trim(),
+                    date: values[3].trim(),
+                    note: values[4]
+                };
+
+                // Validate each expense
+                const validationErrors = validateExpense(expense);
+
+                if (validationErrors.length > 0) {
+                    errors.push({
+                        line: lineNumber,
+                        message: validationErrors
+                            .map(error => `${error.field}: ${error.message}`)
+                            .join("; ")
+                    });
+
+                    continue;
+                }
+
+                // Keep valid expenses for saving
+                validExpenses.push(expense);
+
+            } catch (error) {
+                errors.push({
+                    line: lineNumber,
+                    message: error.message
+                });
+            }
         }
+    } finally {
+        inputStream.removeListener("data", countBytes);
+        rl.close();
+    }
 
-        await addExpense(expense);
-        imported++;
+    // Reject oversized CSV files
+    if (tooLarge) {
+        const error = new Error("CSV file exceeds 1 MB");
+        error.code = "CSV_TOO_LARGE";
+        throw error;
     }
 
     // Reject empty CSV files
@@ -145,8 +178,23 @@ async function importCSV(inputStream) {
         throw new Error("CSV file is empty");
     }
 
+    // Reject incorrect headers
+    if (invalidHeader) {
+        throw new Error("Invalid CSV header");
+    }
+
+    // Save valid expenses after verifying the upload
+    let imported = 0;
+
+    for (const expense of validExpenses) {
+        await addExpense(expense);
+        imported++;
+    }
+
+    // Return import results
     return {
         imported,
+        failed: errors.length,
         errors
     };
 }

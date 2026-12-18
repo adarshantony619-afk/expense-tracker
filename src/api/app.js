@@ -19,7 +19,9 @@ app.get("/api/v1/health", (req, res) => {
     res.status(200).json({
         status: "ok",
         uptime: process.uptime(),
-        timestamp: new Date().toISOString()
+        memoryMB: Number(
+            (process.memoryUsage().rss / 1024 / 1024).toFixed(2)
+        )
     });
 });
 
