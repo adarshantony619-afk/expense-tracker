@@ -294,7 +294,7 @@ Request body:
 
 Expected status: 201 Created.
 
-The server automatically generates the expense ID, creation timestamp and update timestamp.
+The server automaticaly generates the expense ID, creation timestamp and update timestamp.
 
 ### Retrieve an Expense by ID
 
